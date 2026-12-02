@@ -14,6 +14,7 @@ pub trait Day {
 pub fn get_day(day_number: DayNumber) -> Box<dyn Day> {
     match day_number {
         1 => Box::new(days::day01::Day01),
+        2 => Box::new(days::day02::Day02),
         _ => panic!("invalid/unimplemented day number: {day_number}"),
     }
 }
