@@ -1,3 +1,5 @@
+use std::iter;
+
 use crate::util::{Day, DayNumber};
 
 pub struct Day02;
@@ -18,8 +20,9 @@ impl Day02 {
         let mut counter = 0u64;
         let mut curr = program.next();
 
-        // Bodge to handle if the first character is an 'r', seems to just always work lol
-        if curr.unwrap() == 'r' {
+        // Bodge to handle if the first character is an is the first of the path
+        // Basically just always work even if it's slightly ugly
+        if curr.unwrap() == Self::PATH.chars().next().unwrap() {
             counter += 6;
         }
 
@@ -67,13 +70,9 @@ impl Day for Day02 {
         }
         final_order.extend(ordered_present_chars.rev());
 
-        let mut new_program_vec = Vec::new();
-        final_order.into_iter().for_each(|x| {
-            for _ in 0..chars_present[&x] {
-                new_program_vec.push(x);
-            }
-        });
-        let mut new_program = new_program_vec.into_iter();
+        let mut new_program = final_order
+            .into_iter()
+            .flat_map(|x| iter::repeat_n(x, chars_present[&x]));
 
         self.run_program(&mut new_program).to_string()
     }
