@@ -65,9 +65,7 @@ impl Day for Day02 {
         if chars_present.contains_key(&Self::PATH.chars().next().unwrap()) {
             final_order.push(ordered_present_chars.next().unwrap());
         }
-        ordered_present_chars
-            .rev()
-            .for_each(|x| final_order.push(x));
+        final_order.extend(ordered_present_chars.rev());
 
         let mut new_program_vec = Vec::new();
         final_order.into_iter().for_each(|x| {
@@ -141,5 +139,13 @@ mod tests {
         const PROGRAM: &'static str = "vrvbvg";
 
         assert_eq!(day.part_2(PROGRAM), 33.to_string());
+    }
+
+    #[test]
+    fn test_part_two_my_sample() {
+        let day = Day02;
+        const PROGRAM: &'static str = "vvbvg";
+
+        assert_eq!(day.part_2(PROGRAM), 27.to_string());
     }
 }
