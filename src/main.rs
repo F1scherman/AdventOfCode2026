@@ -2,7 +2,7 @@ pub mod days;
 mod util;
 
 use clap::Parser;
-use util::{Day, DayNumber};
+use util::DayNumber;
 
 #[derive(Debug, Parser)]
 struct Args {
@@ -17,8 +17,7 @@ fn main() {
     println!("Day {}: {}", day.number(), day.title());
 
     let input = util::get_day_input(args.day_number);
-    let parsed_input = day.parse_input(&input).expect("input is parsed");
 
-    println!("Part 1: {}", day.part_1(&parsed_input));
-    println!("Part 2: {}", day.part_2(&parsed_input));
+    println!("Part 1: {}", day.part_1(&input));
+    println!("Part 2: {}", day.part_2(&input));
 }

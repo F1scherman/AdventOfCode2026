@@ -1,4 +1,4 @@
-// This file is stolen from Chase Harkcom
+// This file is partially stolen from Chase Harkcom
 use crate::days;
 
 pub type DayNumber = u8;
@@ -7,17 +7,13 @@ pub trait Day {
     fn number(&self) -> DayNumber;
     fn title(&self) -> &'static str;
 
-    type ParsedInput;
-
-    fn parse_input(&self, raw_input: &str) -> Option<Self::ParsedInput>;
-
-    fn part_1(&self, input: &Self::ParsedInput) -> impl std::fmt::Display;
-    fn part_2(&self, input: &Self::ParsedInput) -> impl std::fmt::Display;
+    fn part_1(&self, input: &str) -> String;
+    fn part_2(&self, input: &str) -> String;
 }
 
-pub fn get_day(day_number: DayNumber) -> impl Day {
+pub fn get_day(day_number: DayNumber) -> Box<dyn Day> {
     match day_number {
-        1 => days::day01::Day01,
+        1 => Box::new(days::day01::Day01),
         _ => panic!("invalid/unimplemented day number: {day_number}"),
     }
 }

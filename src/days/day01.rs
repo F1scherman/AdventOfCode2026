@@ -3,13 +3,19 @@ use crate::util::{Day, DayNumber};
 pub struct Day01;
 
 impl Day01 {
-    fn count_and_multiply(
-        &self,
-        input: &<Day01 as Day>::ParsedInput,
-        cmp: fn(i32, i32) -> std::cmp::Ordering,
-    ) -> u64 {
+    fn parse_input(&self, raw_input: &str) -> Option<Vec<u64>> {
+        Some(
+            raw_input
+                .split("\n")
+                .filter_map(|x| str::parse::<u64>(x).ok())
+                .collect::<Vec<u64>>(),
+        )
+    }
+
+    fn count_and_multiply(&self, input: &str, cmp: fn(i32, i32) -> std::cmp::Ordering) -> u64 {
+        let parsed_input = self.parse_input(input).unwrap();
         let mut counts = std::collections::HashMap::new();
-        input
+        parsed_input
             .iter()
             .for_each(|x| *counts.entry(x).or_insert(0) += 1);
 
@@ -29,23 +35,12 @@ impl Day for Day01 {
         "Dusty Shed"
     }
 
-    type ParsedInput = Vec<u64>;
-
-    fn parse_input(&self, raw_input: &str) -> Option<Self::ParsedInput> {
-        Some(
-            raw_input
-                .split("\n")
-                .filter_map(|x| str::parse::<u64>(x).ok())
-                .collect::<Vec<u64>>(),
-        )
+    fn part_1(&self, input: &str) -> String {
+        self.count_and_multiply(input, |a, b| b.cmp(&a)).to_string()
     }
 
-    fn part_1(&self, input: &Self::ParsedInput) -> impl std::fmt::Display {
-        self.count_and_multiply(input, |a, b| b.cmp(&a))
-    }
-
-    fn part_2(&self, input: &Self::ParsedInput) -> impl std::fmt::Display {
-        self.count_and_multiply(input, |a, b| a.cmp(&b))
+    fn part_2(&self, input: &str) -> String {
+        self.count_and_multiply(input, |a, b| a.cmp(&b)).to_string()
     }
 }
 
@@ -85,7 +80,7 @@ mod tests {
         assert!(parsed.is_some());
         let input = parsed.unwrap();
         assert_eq!(input[0], 57);
-        assert_eq!(day.part_1(&input).to_string(), "186276");
+        assert_eq!(day.part_1(SAMPLE_TEXT), "186276");
     }
 
     #[test]
@@ -96,6 +91,6 @@ mod tests {
         assert!(parsed.is_some());
         let input = parsed.unwrap();
         assert_eq!(input[0], 57);
-        assert_eq!(day.part_2(&input).to_string(), "193050");
+        assert_eq!(day.part_2(SAMPLE_TEXT), "193050");
     }
 }
