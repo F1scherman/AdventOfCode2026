@@ -1,25 +1,149 @@
-use std::panic;
+use std::collections::HashMap;
 
 use crate::util::{Day, DayNumber};
 
 pub struct Day03;
 
-#[derive(PartialEq, Eq, Clone, Copy)]
-pub enum Cell {
-    Tree,
-    Ground,
+type Coordinate = (usize, usize);
+
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+struct Vector {
+    x: i64,
+    y: i64,
+}
+
+impl Vector {
+    fn build_from_coords(a: Coordinate, b: Coordinate) -> Self {
+        Self {
+            x: (b.0 as i64) - (a.0 as i64),
+            y: (b.1 as i64) - (a.1 as i64),
+        }
+    }
+
+    fn magnitude(&self) -> i64 {
+        self.x.abs() + self.y.abs()
+    }
+
+    fn add(&self, b: Self) -> Self {
+        Vector {
+            x: self.x + b.x,
+            y: self.y + b.y,
+        }
+    }
+
+    fn rotate_90cw(&self) -> Self {
+        Vector {
+            x: self.y,
+            y: -self.x,
+        }
+    }
+
+    fn has_zero(&self) -> bool {
+        self.x == 0 || self.y == 0
+    }
+
+    fn forms_corner(&self, b: Self) -> bool {
+        self.rotate_90cw() == b || b.rotate_90cw() == *self
+    }
+
+    fn find_coord(&self, origin: Coordinate) -> Coordinate {
+        (
+            (self.x + (origin.0 as i64)) as usize,
+            (self.y + (origin.1 as i64)) as usize,
+        )
+    }
+}
+
+struct TreeGraph {
+    trees: Vec<Coordinate>,
+    pseudo_matrix: Vec<Vec<Vector>>,
+}
+
+impl TreeGraph {
+    fn build(trees: Vec<Coordinate>) -> Self {
+        let pseudo_matrix: Vec<Vec<_>> = trees
+            .iter()
+            .enumerate()
+            .map(|(i, curr_tree)| {
+                trees[i + 1..]
+                    .iter()
+                    .map(|next_tree| Vector::build_from_coords(*curr_tree, *next_tree))
+                    .collect()
+            })
+            .collect();
+
+        Self {
+            trees,
+            pseudo_matrix,
+        }
+    }
+
+    fn solve(&self, allow_rotations: bool) -> usize {
+        self.pseudo_matrix
+            .iter()
+            .enumerate()
+            .map(|(curr, row)| {
+                let mut magnitude_map = HashMap::new();
+                row.iter().enumerate().for_each(|(idx, vector)| {
+                    let next = idx + curr + 1;
+                    magnitude_map
+                        .entry(vector.magnitude())
+                        .or_insert(Vec::new())
+                        .push((next, vector));
+                });
+
+                // magnitude_map pigeonhole sorts like-magnitudes
+                let potential_coords = magnitude_map
+                    .iter()
+                    .filter_map(|(_magnitude, same_magnitude_vec)| {
+                        // If this map doesn't have at least 2 entries, skip (no possible corner)
+                        if same_magnitude_vec.len() < 2 {
+                            None
+                        } else {
+                            Some(
+                                same_magnitude_vec
+                                    .iter()
+                                    .filter(|(_, vector)| allow_rotations || vector.has_zero())
+                                    .enumerate()
+                                    .flat_map(|(i, (_, vector_a))| {
+                                        same_magnitude_vec[i + 1..]
+                                            .iter()
+                                            .filter(|(_, vector_b)| {
+                                                vector_a.forms_corner(**vector_b)
+                                            })
+                                            .map(|(_, vector_b)| {
+                                                vector_a
+                                                    .add(**vector_b)
+                                                    .find_coord(self.trees[curr])
+                                            })
+                                    }),
+                            )
+                        }
+                    })
+                    .flatten();
+                potential_coords
+                    .map(|coord| Vector::build_from_coords(self.trees[curr], coord))
+                    .filter(|vector| row.contains(vector))
+                    .count()
+            })
+            .sum()
+    }
 }
 
 impl Day03 {
-    fn parse_input(&self, raw_input: &str) -> Vec<Vec<Cell>> {
-        raw_input
-            .lines()
-            .map(|line| {
-                line.chars()
-                    .map(|x| if x == '#' { Cell::Tree } else { Cell::Ground })
-                    .collect::<Vec<Cell>>()
-            })
-            .collect::<Vec<Vec<Cell>>>()
+    fn parse_input(&self, raw_input: &str) -> TreeGraph {
+        let trees =
+            raw_input
+                .lines()
+                .enumerate()
+                .flat_map(|(x, line)| {
+                    line.chars().enumerate().filter_map(move |(y, cell)| {
+                        if cell == '#' { Some((x, y)) } else { None }
+                    })
+                })
+                .collect::<Vec<Coordinate>>();
+
+        TreeGraph::build(trees)
     }
 }
 
@@ -33,127 +157,13 @@ impl Day for Day03 {
     }
 
     fn part_1(&self, input: &str) -> String {
-        let forest = self.parse_input(input);
-        let min_square_size = 1;
-        let max_square_size = std::cmp::min(forest.len(), forest[0].len());
-
-        let mut counter = 0;
-        for x in 0..forest.len() {
-            'vertical: for y in 0..forest[0].len() {
-                match forest[x][y] {
-                    Cell::Tree => {
-                        for square_size in min_square_size..max_square_size {
-                            let new_x = x + square_size;
-                            let new_y = y + square_size;
-
-                            if new_x >= forest.len() || new_y >= forest[0].len() {
-                                continue 'vertical;
-                            }
-
-                            let top_right = forest[new_x][y];
-                            let bottom_left = forest[x][new_y];
-                            let bottom_right = forest[new_x][new_y];
-
-                            if top_right == bottom_left
-                                && bottom_left == bottom_right
-                                && top_right == Cell::Tree
-                            {
-                                counter += 1;
-                            }
-                        }
-                    }
-                    Cell::Ground => {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        counter.to_string()
+        let tree_graph = self.parse_input(input);
+        tree_graph.solve(false).to_string()
     }
 
     fn part_2(&self, input: &str) -> String {
-        let forest = self.parse_input(input);
-        let min_square_size = 0;
-        let max_square_size = std::cmp::min(forest.len(), forest[0].len());
-
-        let prev_hook = panic::take_hook();
-        panic::set_hook(Box::new(|_| {}));
-
-        let mut counter = 0;
-        for x in 0..forest.len() {
-            for y in 0..forest[0].len() {
-                match forest[x][y] {
-                    Cell::Tree => {
-                        let min_xy = std::cmp::min(x, y);
-                        for square_size_l in min_square_size..(max_square_size - min_xy) {
-                            for square_size_r in square_size_l..(max_square_size - min_xy) {
-                                if square_size_l == square_size_r && square_size_l == 0 {
-                                    continue;
-                                }
-
-                                // println!("The next group is the first batch:");
-                                match panic::catch_unwind(|| {
-                                    // println!("{}, {}, {}, {}", x, y, square_size_l, square_size_r);
-                                    let top_right = forest[x + square_size_l][y + square_size_r];
-                                    let bottom_left = forest[x - square_size_r][y + square_size_l];
-                                    let bottom_right = forest[x + square_size_l - square_size_r]
-                                        [y + square_size_r + square_size_l];
-
-                                    if !(top_right == bottom_left
-                                        && bottom_left == bottom_right
-                                        && top_right == Cell::Tree)
-                                    {
-                                        panic!();
-                                    }
-                                    // println!("The previous line did not panic!");
-                                    1
-                                }) {
-                                    Ok(_) => counter += 1,
-                                    Err(_) => {}
-                                }
-
-                                // println!("The next group is the second batch:");
-
-                                if square_size_r == 0
-                                    || square_size_l == 0
-                                    || square_size_l == square_size_r
-                                {
-                                    continue;
-                                }
-
-                                match panic::catch_unwind(|| {
-                                    // println!("{}, {}, {}, {}", x, y, square_size_l, square_size_r);
-                                    let top_right = forest[x - square_size_l][y + square_size_r];
-                                    let bottom_left = forest[x + square_size_r][y + square_size_l];
-                                    let bottom_right = forest[x - square_size_l + square_size_r]
-                                        [y + square_size_r + square_size_l];
-
-                                    if !(top_right == bottom_left
-                                        && bottom_left == bottom_right
-                                        && top_right == Cell::Tree)
-                                    {
-                                        panic!();
-                                    }
-                                    // println!("The previous line did not panic!");
-                                    1
-                                }) {
-                                    Ok(_) => counter += 1,
-                                    Err(_) => continue,
-                                }
-                            }
-                        }
-                    }
-                    Cell::Ground => {
-                        continue;
-                    }
-                }
-            }
-        }
-
-        panic::set_hook(prev_hook);
-
-        counter.to_string()
+        let tree_graph = self.parse_input(input);
+        tree_graph.solve(true).to_string()
     }
 }
 
