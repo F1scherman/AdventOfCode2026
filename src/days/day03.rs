@@ -94,8 +94,8 @@ impl TreeGraph {
 
                 // magnitude_map pigeonhole sorts like-magnitudes
                 let potential_coords = magnitude_map
-                    .iter()
-                    .filter_map(|(_magnitude, same_magnitude_vec)| {
+                    .values()
+                    .filter_map(|same_magnitude_vec| {
                         // If this map doesn't have at least 2 entries, skip (no possible corner)
                         if same_magnitude_vec.len() < 2 {
                             None
