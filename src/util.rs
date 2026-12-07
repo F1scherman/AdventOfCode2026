@@ -11,15 +11,15 @@ pub trait Day {
     fn part_2(&self, input: &str) -> String;
 }
 
-pub fn get_day(day_number: DayNumber) -> Box<dyn Day> {
+pub fn get_day(day_number: DayNumber) -> Option<Box<dyn Day>> {
     match day_number {
-        1 => Box::new(days::day01::Day01),
-        2 => Box::new(days::day02::Day02),
-        3 => Box::new(days::day03::Day03),
-        4 => Box::new(days::day04::Day04),
-        5 => Box::new(days::day05::Day05),
-        6 => Box::new(days::day06::Day06),
-        _ => panic!("invalid/unimplemented day number: {day_number}"),
+        1 => Some(Box::new(days::day01::Day01)),
+        2 => Some(Box::new(days::day02::Day02)),
+        3 => Some(Box::new(days::day03::Day03)),
+        4 => Some(Box::new(days::day04::Day04)),
+        5 => Some(Box::new(days::day05::Day05)),
+        6 => Some(Box::new(days::day06::Day06)),
+        _ => None,
     }
 }
 
