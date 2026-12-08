@@ -20,6 +20,7 @@ pub fn get_day(day_number: DayNumber) -> Option<Box<dyn Day>> {
         5 => Some(Box::new(days::day05::Day05)),
         6 => Some(Box::new(days::day06::Day06)),
         7 => Some(Box::new(days::day07::Day07)),
+        8 => Some(Box::new(days::day08::Day08)),
         _ => None,
     }
 }
