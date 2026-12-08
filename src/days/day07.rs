@@ -3,8 +3,7 @@ use std::collections::HashMap;
 
 use faer::{
     Mat,
-    linalg::triangular_solve::solve_upper_triangular_in_place,
-    prelude::Col,
+    prelude::{Col, SolveLstsq},
     sparse::{SparseColMat, Triplet},
 };
 
@@ -22,54 +21,40 @@ pub struct Day07;
 impl Day07 {
     fn driver(&self, input: &str, target: &str) -> String {
         faer::set_global_parallelism(faer::Par::rayon(0));
-        const EPS: f64 = 1e-6;
+        const EPS: f64 = 1e-8;
         let (id_map, locations) = self.parse_input(input);
-        let (matrix, column) = self.build_matrix(&id_map, &locations);
+        let (mut triplets, column) = self.build_matrix(&id_map, &locations);
 
-        // Assume there's more columns than rows, seems to generally be true
-        let dense_mat = matrix.to_dense();
-        let (m, n) = dense_mat.shape();
-
-        let qr = dense_mat.col_piv_qr();
-        let r = qr.R();
-
-        // numerical rank
-        let k = m.min(n);
-        let r00 = if k > 0 { r[(0, 0)].abs() } else { 0.0 };
-        let cutoff = EPS * r00;
-
-        let mut rank = 0;
-        while rank < k && r[(rank, rank)].abs() > cutoff {
-            rank += 1;
+        let num_vars = id_map.len() * 2;
+        let num_equations = locations.len() * 2;
+        triplets.reserve(num_vars);
+        for col in 0..num_vars {
+            triplets.push(Triplet::new(num_equations + col, col, EPS));
         }
 
-        // Q^T * b
-        let q_thin = qr.compute_thin_Q();
-        let qtb = q_thin.transpose() * column;
+        let regularized_matrix = SparseColMat::<usize, f64>::try_new_from_triplets(
+            num_equations + num_vars,
+            num_vars,
+            &triplets,
+        )
+        .unwrap();
 
-        let mut y = Mat::<f64>::zeros(n, 1);
-        if rank > 0 {
-            let mut top_y = qtb.subrows(0, rank).to_owned();
-            solve_upper_triangular_in_place(
-                r.submatrix(0, 0, rank, rank),
-                top_y.as_mat_mut(),
-                faer::Par::Seq,
-            );
-            y.subrows_mut(0, rank).copy_from(top_y.as_mat());
-        }
+        let mut regularized_column = Mat::<f64>::zeros(num_equations + num_vars, 1);
+        regularized_column
+            .col_mut(0)
+            .subrows_mut(0, num_equations)
+            .copy_from(column);
 
-        let mut x = Mat::<f64>::zeros(n, 1);
-        let perm = qr.P().arrays().0;
-        for i in 0..n {
-            x[(perm[i], 0)] = y[(i, 0)];
-        }
+        let qr = regularized_matrix.sp_qr().unwrap();
+        let x_mat = qr.solve_lstsq(&regularized_column);
+        let x = x_mat.col(0).to_owned();
 
         let target_id = id_map.get(target).unwrap();
 
         format!(
             "{},{}",
-            x[(*target_id, 0)].round(),
-            x[(*target_id + id_map.len(), 0)].round()
+            x[*target_id].round(),
+            x[*target_id + id_map.len()].round()
         )
     }
 
@@ -133,7 +118,7 @@ impl Day07 {
         &self,
         id_map: &HashMap<String, usize>,
         locations: &[Location],
-    ) -> (SparseColMat<usize, f64>, Col<f64>) {
+    ) -> (Vec<Triplet<usize, usize, f64>>, Col<f64>) {
         let mut column = Col::zeros(locations.len() * 2);
 
         let triplets = locations
@@ -178,15 +163,7 @@ impl Day07 {
             })
             .collect::<Vec<Triplet<usize, usize, f64>>>();
 
-        (
-            SparseColMat::<usize, f64>::try_new_from_triplets(
-                locations.len() * 2,
-                id_map.len() * 2,
-                &triplets,
-            )
-            .unwrap(),
-            column,
-        )
+        (triplets, column)
     }
 }
 
