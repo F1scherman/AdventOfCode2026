@@ -21,7 +21,7 @@ fn main() {
         None => {
             (1..=12).for_each(|day| {
                 if run_day(day) {
-                    println!("");
+                    println!();
                 }
             });
         }
