@@ -56,13 +56,19 @@ impl Day09 {
             .collect()
     }
 
-    fn clean_up_edges(&self, grid: &mut Vec<Vec<CellType>>) {
+    fn clean_up_edges(&self, grid: &mut [Vec<CellType>]) {
         let start = 0;
         let end_rows = grid.len() - 1;
         let end_cols = grid[0].len() - 1;
 
         for row_idx in (start..=end_rows).step_by(end_rows - start) {
-            for col_idx in start..=end_cols {
+            // for col_idx in start..=end_cols {
+            for (col_idx, item) in grid[row_idx]
+                .iter_mut()
+                .enumerate()
+                .take(end_cols + 1)
+                .skip(start)
+            {
                 let mut permissible_directions = vec![];
                 if col_idx != end_cols {
                     permissible_directions.push(Direction::East)
@@ -76,12 +82,11 @@ impl Day09 {
                 if row_idx != start {
                     permissible_directions.push(Direction::North)
                 }
-                grid[row_idx][col_idx] =
-                    self.new_cell(grid[row_idx][col_idx].clone(), permissible_directions)
+                *item = self.new_cell(item.clone(), permissible_directions)
             }
         }
 
-        for row_idx in start..=end_rows {
+        for (row_idx, item) in grid.iter_mut().enumerate().take(end_rows + 1).skip(start) {
             for col_idx in (start..=end_cols).step_by(end_cols - start) {
                 let mut permissible_directions = vec![];
                 if col_idx != end_cols {
@@ -96,13 +101,12 @@ impl Day09 {
                 if row_idx != start {
                     permissible_directions.push(Direction::North)
                 }
-                grid[row_idx][col_idx] =
-                    self.new_cell(grid[row_idx][col_idx].clone(), permissible_directions)
+                item[col_idx] = self.new_cell(item[col_idx].clone(), permissible_directions)
             }
         }
     }
 
-    fn reduce_possibilities(&self, grid: &mut Vec<Vec<CellType>>) {
+    fn reduce_possibilities(&self, grid: &mut [Vec<CellType>]) {
         let mut updates = Vec::new();
 
         for (row_idx, row) in grid.iter().enumerate() {
@@ -143,33 +147,32 @@ impl Day09 {
         }
     }
 
-    fn solve_new_deductions(&self, grid: &mut Vec<Vec<CellType>>) {
+    fn solve_new_deductions(&self, grid: &mut [Vec<CellType>]) {
         grid.iter_mut().for_each(|row| {
-            row.iter_mut().for_each(|cell| match cell.clone() {
-                CellType::Damaged(directions) => {
-                    if directions.len() == 2 {
-                        let mut sorted_directions = directions.clone();
-                        sorted_directions.sort();
-                        let first = sorted_directions[0];
-                        let second = sorted_directions[1];
-                        *cell = CellType::Solved(match first {
-                            Direction::North => match second {
-                                Direction::South => Connection::NorthSouth,
-                                Direction::East => Connection::NorthEast,
-                                Direction::West => Connection::NorthWest,
-                                _ => unreachable!(),
-                            },
-                            Direction::South => match second {
-                                Direction::East => Connection::SouthEast,
-                                Direction::West => Connection::SouthWest,
-                                _ => unreachable!(),
-                            },
-                            Direction::East => Connection::EastWest,
+            row.iter_mut().for_each(|cell| {
+                if let CellType::Damaged(directions) = cell.clone()
+                    && directions.len() == 2
+                {
+                    let mut sorted_directions = directions.clone();
+                    sorted_directions.sort();
+                    let first = sorted_directions[0];
+                    let second = sorted_directions[1];
+                    *cell = CellType::Solved(match first {
+                        Direction::North => match second {
+                            Direction::South => Connection::NorthSouth,
+                            Direction::East => Connection::NorthEast,
+                            Direction::West => Connection::NorthWest,
                             _ => unreachable!(),
-                        })
-                    }
+                        },
+                        Direction::South => match second {
+                            Direction::East => Connection::SouthEast,
+                            Direction::West => Connection::SouthWest,
+                            _ => unreachable!(),
+                        },
+                        Direction::East => Connection::EastWest,
+                        _ => unreachable!(),
+                    })
                 }
-                _ => {}
             })
         });
 
@@ -239,7 +242,7 @@ impl Day09 {
         }
     }
 
-    fn calculate_cost(&self, grid: &Vec<Vec<CellType>>) -> u64 {
+    fn calculate_cost(&self, grid: &[Vec<CellType>]) -> u64 {
         grid.iter()
             .enumerate()
             .map(|(row_num, row)| {
@@ -281,40 +284,28 @@ impl Day09 {
             CellType::Obstruction => false,
             CellType::Damaged(directions) => directions.contains(&direction),
             CellType::Solved(conn) => match direction {
-                Direction::North => match conn {
-                    Connection::NorthSouth => true,
-                    Connection::NorthWest => true,
-                    Connection::NorthEast => true,
-                    _ => false,
-                },
-                Direction::South => match conn {
-                    Connection::NorthSouth => true,
-                    Connection::SouthWest => true,
-                    Connection::SouthEast => true,
-                    _ => false,
-                },
-                Direction::East => match conn {
-                    Connection::EastWest => true,
-                    Connection::NorthEast => true,
-                    Connection::SouthEast => true,
-                    _ => false,
-                },
-                Direction::West => match conn {
-                    Connection::EastWest => true,
-                    Connection::NorthWest => true,
-                    Connection::SouthWest => true,
-                    _ => false,
-                },
+                Direction::North => matches!(
+                    conn,
+                    Connection::NorthSouth | Connection::NorthWest | Connection::NorthEast
+                ),
+                Direction::South => matches!(
+                    conn,
+                    Connection::NorthSouth | Connection::SouthWest | Connection::SouthEast
+                ),
+                Direction::East => matches!(
+                    conn,
+                    Connection::EastWest | Connection::NorthEast | Connection::SouthEast
+                ),
+                Direction::West => matches!(
+                    conn,
+                    Connection::EastWest | Connection::NorthWest | Connection::SouthWest
+                ),
             },
         }
     }
 
     fn cell_is_solved(&self, cell: CellType) -> bool {
-        if let CellType::Solved(_) = cell {
-            true
-        } else {
-            false
-        }
+        matches!(cell, CellType::Solved(_))
     }
 }
 
@@ -367,7 +358,7 @@ impl Day for Day09 {
         self.calculate_cost(&grid).to_string()
     }
 
-    fn part_2(&self, input: &str) -> String {
+    fn part_2(&self, _input: &str) -> String {
         todo!()
     }
 }
