@@ -1,3 +1,5 @@
+use rayon::{ThreadPool, prelude::*};
+
 use crate::util::{Day, DayNumber};
 
 pub struct Day09;
@@ -307,6 +309,199 @@ impl Day09 {
     fn cell_is_solved(&self, cell: CellType) -> bool {
         matches!(cell, CellType::Solved(_))
     }
+
+    fn hamiltonian_path(
+        &self,
+        grid: &[Vec<CellType>],
+        current_path: Vec<(usize, usize)>,
+        obstruction_count: &usize,
+        pool: &ThreadPool,
+    ) -> Option<Vec<(usize, usize)>> {
+        let curr_coords = current_path.last().unwrap();
+        let curr = grid[curr_coords.0][curr_coords.1].clone();
+
+        let neighbors = match curr {
+            CellType::Obstruction => unreachable!(),
+            CellType::Solved(conn) => {
+                let prev_coords_opt = current_path
+                    .len()
+                    .checked_sub(2)
+                    .and_then(|idx| current_path.get(idx));
+
+                match prev_coords_opt {
+                    Some(prev_coords) => {
+                        let y_diff = (curr_coords.0 as i64) - (prev_coords.0 as i64);
+                        let x_diff = (curr_coords.1 as i64) - (prev_coords.1 as i64);
+                        match conn {
+                            Connection::NorthSouth => {
+                                if y_diff > 0 {
+                                    vec![(curr_coords.0 + 1, curr_coords.1)]
+                                } else {
+                                    vec![(curr_coords.0 - 1, curr_coords.1)]
+                                }
+                            }
+                            Connection::EastWest => {
+                                if x_diff > 0 {
+                                    vec![(curr_coords.0, curr_coords.1 + 1)]
+                                } else {
+                                    vec![(curr_coords.0, curr_coords.1 - 1)]
+                                }
+                            }
+                            Connection::NorthWest => {
+                                if y_diff != 0 {
+                                    vec![(curr_coords.0, curr_coords.1 - 1)]
+                                } else {
+                                    vec![(curr_coords.0 - 1, curr_coords.1)]
+                                }
+                            }
+                            Connection::NorthEast => {
+                                if y_diff != 0 {
+                                    vec![(curr_coords.0, curr_coords.1 + 1)]
+                                } else {
+                                    vec![(curr_coords.0 - 1, curr_coords.1)]
+                                }
+                            }
+                            Connection::SouthWest => {
+                                if y_diff != 0 {
+                                    vec![(curr_coords.0, curr_coords.1 - 1)]
+                                } else {
+                                    vec![(curr_coords.0 + 1, curr_coords.1)]
+                                }
+                            }
+                            Connection::SouthEast => {
+                                if y_diff != 0 {
+                                    vec![(curr_coords.0, curr_coords.1 + 1)]
+                                } else {
+                                    vec![(curr_coords.0 + 1, curr_coords.1)]
+                                }
+                            }
+                        }
+                    }
+                    None => match conn {
+                        Connection::NorthSouth => {
+                            vec![
+                                (curr_coords.0 + 1, curr_coords.1),
+                                (curr_coords.0 - 1, curr_coords.1),
+                            ]
+                        }
+                        Connection::EastWest => {
+                            vec![
+                                (curr_coords.0, curr_coords.1 + 1),
+                                (curr_coords.0, curr_coords.1 - 1),
+                            ]
+                        }
+                        Connection::NorthWest => {
+                            vec![
+                                (curr_coords.0, curr_coords.1 - 1),
+                                (curr_coords.0 - 1, curr_coords.1),
+                            ]
+                        }
+                        Connection::NorthEast => {
+                            vec![
+                                (curr_coords.0, curr_coords.1 - 1),
+                                (curr_coords.0 + 1, curr_coords.1),
+                            ]
+                        }
+                        Connection::SouthWest => {
+                            vec![
+                                (curr_coords.0, curr_coords.1 - 1),
+                                (curr_coords.0 + 1, curr_coords.1),
+                            ]
+                        }
+                        Connection::SouthEast => {
+                            vec![
+                                (curr_coords.0, curr_coords.1 + 1),
+                                (curr_coords.0 + 1, curr_coords.1),
+                            ]
+                        }
+                    },
+                }
+            }
+            CellType::Damaged(directions) => directions
+                .iter()
+                .copied()
+                .filter_map(|direction| match direction {
+                    Direction::North => {
+                        if self.cell_has_direction(
+                            grid[curr_coords.0 - 1][curr_coords.1].clone(),
+                            Direction::South,
+                        ) {
+                            Some((curr_coords.0 - 1, curr_coords.1))
+                        } else {
+                            None
+                        }
+                    }
+                    Direction::South => {
+                        if self.cell_has_direction(
+                            grid[curr_coords.0 + 1][curr_coords.1].clone(),
+                            Direction::North,
+                        ) {
+                            Some((curr_coords.0 + 1, curr_coords.1))
+                        } else {
+                            None
+                        }
+                    }
+                    Direction::East => {
+                        if self.cell_has_direction(
+                            grid[curr_coords.0][curr_coords.1 + 1].clone(),
+                            Direction::West,
+                        ) {
+                            Some((curr_coords.0, curr_coords.1 + 1))
+                        } else {
+                            None
+                        }
+                    }
+                    Direction::West => {
+                        if self.cell_has_direction(
+                            grid[curr_coords.0][curr_coords.1 - 1].clone(),
+                            Direction::East,
+                        ) {
+                            Some((curr_coords.0, curr_coords.1 - 1))
+                        } else {
+                            None
+                        }
+                    }
+                })
+                .collect(),
+        };
+
+        pool.install(|| {
+            neighbors.into_par_iter().find_map_any(|neighbor| {
+                if neighbor == current_path[0]
+                    && current_path.len() == (grid.len() * grid[0].len() - obstruction_count)
+                {
+                    return Some(current_path.clone());
+                }
+                if current_path.contains(&neighbor) {
+                    return None;
+                }
+                let mut new_path = current_path.clone();
+
+                new_path.push(neighbor);
+
+                self.hamiltonian_path(grid, new_path, obstruction_count, pool)
+            })
+        })
+    }
+
+    fn find_dir_for_coord(&self, curr: (usize, usize), neighbor: (usize, usize)) -> Direction {
+        let y_diff = (curr.0 as i64) - (neighbor.0 as i64);
+        let x_diff = (curr.1 as i64) - (neighbor.1 as i64);
+
+        if y_diff != 0 {
+            if y_diff < 0 {
+                Direction::South
+            } else {
+                Direction::North
+            }
+        } else {
+            if x_diff < 0 {
+                Direction::East
+            } else {
+                Direction::West
+            }
+        }
+    }
 }
 
 impl Day for Day09 {
@@ -329,6 +524,105 @@ impl Day for Day09 {
             old_grid = grid.clone();
             self.reduce_possibilities(&mut grid);
             self.solve_new_deductions(&mut grid);
+        }
+
+        self.calculate_cost(&grid).to_string()
+    }
+
+    fn part_2(&self, input: &str) -> String {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .stack_size(8 * 1024 * 1024)
+            .num_threads(128)
+            .build()
+            .expect("Failed to initialize Rayon thread pool");
+
+        let mut grid = self.parse_input(input);
+
+        self.clean_up_edges(&mut grid);
+
+        let mut old_grid = vec![];
+
+        while old_grid != grid {
+            old_grid = grid.clone();
+            self.reduce_possibilities(&mut grid);
+            self.solve_new_deductions(&mut grid);
+        }
+
+        let obstruction_count = grid
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .filter(|x| matches!(x, CellType::Obstruction))
+                    .count()
+            })
+            .sum::<usize>();
+
+        let cycle = self
+            .hamiltonian_path(&grid, vec![(0, 0)], &obstruction_count, &pool)
+            .unwrap();
+        // println!(
+        //     "hamiltonian path: {:?}",
+        //     cycle
+        // );
+
+        for i in 1..(cycle.len() - 1) {
+            let prev = cycle[i - 1];
+            let curr = cycle[i];
+            let next = cycle[i + 1];
+
+            let mut first = self.find_dir_for_coord(curr, prev);
+            let mut second = self.find_dir_for_coord(curr, next);
+
+            if first > second {
+                std::mem::swap(&mut first, &mut second);
+            }
+
+            grid[curr.0][curr.1] = CellType::Solved(match first {
+                Direction::North => match second {
+                    Direction::South => Connection::NorthSouth,
+                    Direction::East => Connection::NorthEast,
+                    Direction::West => Connection::NorthWest,
+                    _ => unreachable!(),
+                },
+                Direction::South => match second {
+                    Direction::East => Connection::SouthEast,
+                    Direction::West => Connection::SouthWest,
+                    _ => unreachable!(),
+                },
+                Direction::East => Connection::EastWest,
+                _ => unreachable!(),
+            });
+        }
+
+        // Handle the last element by itself if it needs it, the first element is always known because it's a corner
+        let last_in_path = cycle.last().unwrap();
+        if !matches!(grid[last_in_path.0][last_in_path.1], CellType::Solved(_)) {
+            let prev = cycle[cycle.len() - 2];
+            let curr = *last_in_path;
+            let next = cycle[0];
+
+            let mut first = self.find_dir_for_coord(curr, prev);
+            let mut second = self.find_dir_for_coord(curr, next);
+
+            if first > second {
+                std::mem::swap(&mut first, &mut second);
+            }
+
+            grid[curr.0][curr.1] = CellType::Solved(match first {
+                Direction::North => match second {
+                    Direction::South => Connection::NorthSouth,
+                    Direction::East => Connection::NorthEast,
+                    Direction::West => Connection::NorthWest,
+                    _ => unreachable!(),
+                },
+                Direction::South => match second {
+                    Direction::East => Connection::SouthEast,
+                    Direction::West => Connection::SouthWest,
+                    _ => unreachable!(),
+                },
+                Direction::East => Connection::EastWest,
+                _ => unreachable!(),
+            });
         }
 
         // println!(
@@ -356,10 +650,6 @@ impl Day for Day09 {
         // );
 
         self.calculate_cost(&grid).to_string()
-    }
-
-    fn part_2(&self, _input: &str) -> String {
-        todo!()
     }
 }
 
@@ -407,5 +697,45 @@ L...#...-.
 ..........";
 
         assert_eq!(day.part_1(MAINBOARD), "1853455".to_string());
+    }
+
+    #[test]
+    fn test_part_two_sample() {
+        let day = Day09;
+        const MAINBOARD: &'static str = "...#..
+......
+F...F.
+L..7..
+......
+...#..";
+
+        assert_eq!(day.part_2(MAINBOARD), "662985".to_string());
+    }
+
+    #[test]
+    fn test_part_two_sample2() {
+        let day = Day09;
+        const MAINBOARD: &'static str = "..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........";
+
+        assert_eq!(day.part_2(MAINBOARD), "2663193".to_string());
+    }
+
+    #[test]
+    fn test_part_two_sample3() {
+        let day = Day09;
+        const MAINBOARD: &'static str = "F-7
+|#|
+L-J";
+
+        assert_eq!(day.part_2(MAINBOARD), "50104".to_string());
     }
 }
